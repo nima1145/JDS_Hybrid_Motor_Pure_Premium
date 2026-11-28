@@ -1,0 +1,35 @@
+# Virtual environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Raw large datasets & intermediate binary caches (regenerate via 00_export_casdatasets.R & run_all.py)
+论文资料/01_数据/*.csv
+论文资料/01_数据/*.rda
+论文资料/01_数据/*.zip
+论文资料/03_期刊指南/texsupport.ruc-jds/
+代码/results/be_clean.csv
+代码/results/be_00_sample_splits.npz
+代码/results/be_03_oof_preds.npz
+代码/results/fr/freq_clean.csv
+代码/results/fr/sev_clean.csv
+代码/results/fr/00_sample_splits.npz
+代码/results/fr/04_oof_preds.npz
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# OS / Office temp files
+~$*.docx
+~$*.xlsx
+.DS_Store
+Thumbs.db

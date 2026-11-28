@@ -1,0 +1,55 @@
+{
+  "dataset": "beMTPL97 (CASdatasets R package, Belgian MTPL 1997)",
+  "n_policies": 163212,
+  "n_positive_policies": 18276,
+  "positive_claim_rate": 0.111977,
+  "zero_claim_rate": 0.888023,
+  "total_claims": 20215,
+  "total_exposure": 145216.82,
+  "empirical_freq_per_year": 0.139206,
+  "mean_severity_per_claim": 1309.17,
+  "median_policy_avg_severity": 527.42,
+  "p99_policy_avg_severity": 15879.11,
+  "p999_policy_avg_severity": 46900.5,
+  "empirical_pure_premium": 182.24,
+  "gates": {
+    "列名重复": {
+      "pass": true
+    },
+    "行宽一致": {
+      "pass": true
+    },
+    "缺失率": {
+      "non_average_max_pct": 0.0,
+      "average_na_count": 144936,
+      "zero_claim_count": 144936,
+      "pass": true
+    },
+    "常量列": {
+      "pass": true
+    },
+    "ID唯一性": {
+      "unique": true,
+      "dup_count": 0
+    },
+    "不可能值与极值边界": {
+      "expo_pos": true,
+      "expo_gt1_count": 0,
+      "nclaims_nonneg": true,
+      "amount_nonneg": true,
+      "pos_claim_zero_amt": 0,
+      "zero_claim_pos_amt": 0,
+      "ageph_min": 18,
+      "ageph_max": 95
+    },
+    "完全重复行": {
+      "dup_rows": 0,
+      "pass": true
+    },
+    "EPV": {
+      "freq_epv": 1661.5,
+      "sev_epv": 1661.5,
+      "pass": true
+    }
+  }
+}

@@ -1,0 +1,324 @@
+\documentclass[linenumber]{jdsart}
+
+\volume{0}
+\issue{0}
+\pubyear{2026}
+\articletype{research-article}
+\doi{0000}
+
+%startlocaldefs
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{url}
+%endlocaldefs
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Where Do Machine Learning Gains Originate in Motor Insurance Ratemaking? Cross-Country Evidence from Frequency--Severity Hybrid Modeling and Symmetric SHAP Actuarial Prior Diagnostics}
+\runtitle{Frequency--Severity Hybrid Modeling in Motor Ratemaking}
+\runauthor{J. Zhang}
+
+\author[1]{\inits{J.}\fnms{Jiachen}~\snm{Zhang}\thanksref{t1}\ead{1378896873@qq.com}}
+\thankstext[type=corresp,id=t1]{Corresponding author.}
+\address[1]{\institution{Guangzhou University}, Guangzhou, \cny{China}}
+
+\begin{abstract}
+Generalized linear models remain the regulatory standard in motor third-party liability ratemaking due to their portfolio balance and transparent tariff structure, yet their log-linear form limits nonlinear interactions. Gradient boosted decision trees reduce predictive deviance but often suffer from calibration drift and opaque risk attributions under heavy-tailed claims. Using two public European motor portfolios with contrasting frequency regimes---France (677,991 policies, 3.68\% positive claims) and Belgium (163,212 policies, 11.20\% positive claims)---we compare up to eleven ratemaking paradigms under identical stratified cross-validation, equal-budget hyperparameter tuning, and thousand-replicate Poisson bootstrap inference, including out-of-fold balance post-calibration and monotonicity constraints in both countries. Across both portfolios, machine learning gains stem overwhelmingly from claim frequency rather than severity. In France, replacing only frequency with LightGBM explains 79.6\% of the deviance reduction from two-stage generalized linear modeling to two-stage LightGBM, while global recalibration fails to repair tree decile calibration distortion. In Belgium, pairing LightGBM frequency with Gamma generalized linear severity ranks first overall, significantly outperforming post-calibrated end-to-end XGBoost. Monotonicity constraints preserve accuracy while tightening decile calibration. A symmetric Shapley diagnostic aligns 100\% with significant domain-monotonic frequency priors while flagging severity noise overfitting, supporting an auditable hybrid ratemaking principle.
+\end{abstract}
+
+\begin{keyword}
+\kwd{generalized linear models}
+\kwd{gradient boosted decision trees}
+\kwd{monotonicity constraints}
+\kwd{portfolio balance}
+\kwd{pure premium}
+\kwd{Tweedie deviance}
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}\label{sec:intro}
+
+Motor third-party liability (MTPL) insurance is a flagship domain of applied statistics and actuarial data science. Estimating each policy's expected annualized claim cost---the pure premium---entails two coupled statistical challenges: severe zero-inflation and overdispersion in claim counts, alongside heavy right-skewness in claim severities where a small fraction of bodily injury claims drives portfolio loss totals. Classical actuarial practice addresses this compound loss structure either through a two-stage frequency--severity generalized linear model (GLM) framework \citep{ohlsson2010} or through a direct Tweedie compound Poisson--Gamma GLM \citep{jorgensen1994,delong2021}.
+
+Over the past decade, gradient boosted decision trees \citep[GBDTs;][]{friedman2001}, particularly XGBoost \citep{chen2016} and LightGBM \citep{ke2017}, have been widely adapted to insurance pricing via Tweedie and Poisson--Gamma loss functions \citep{yang2018,henckaerts2021,blierwong2021}. Recent empirical benchmarks further confirm that tree ensembles remain highly competitive on tabular insurance portfolios when properly tuned \citep{noll2020,holzmueller2024,wilson2024,so2024,spedicato2025,nguyen2026}. Yet practical deployment of black-box ratemaking models remains constrained by two persistent obstacles highlighted in recent actuarial literature. First, as demonstrated by \citet{wuthrich2020} and \citet{denuit2021}, flexible machine learning models fitted with early stopping or regularization often violate the portfolio balance property: their aggregate predicted pure premiums systematically deviate from aggregate observed claims, and even global multiplicative recalibration may leave decile-level slope distortions intact. Second, regulators and pricing actuaries demand verifiable alignment with domain risk priors and fairness governance \citep{israni2026}, whereas post-hoc explainability tools such as TreeSHAP \citep{lundberg2017,lundberg2020} are typically used merely to plot global feature rankings rather than to guide model architecture selection.
+
+Crucially, most empirical comparisons contrast an all-GLM baseline against an all-tree alternative on a single public dataset, leaving three operational questions unresolved:
+\begin{enumerate}
+  \item \emph{Where do machine learning gains actually originate?} Within a unified frequency--severity decomposition, what share of the pure premium deviance and risk-ranking improvement comes from upgrading the frequency component versus the severity component, and does this decomposition generalize across countries with contrasting claim frequencies and tail heaviness?
+  \item \emph{Can a hybrid GLM--GBDT architecture outperform both classical GLMs and end-to-end trees---even after out-of-fold portfolio balance post-calibration and explicit monotonicity constraints in both countries?} Specifically, does pairing a boosted-tree frequency model with a Gamma GLM severity model achieve the strongest trade-off across deviance, Lorenz ranking, and decile-level calibration?
+  \item \emph{Can symmetric SHAP diagnostics be formalized into a domain-monotonic screening criterion?} When frequency trees are compared symmetrically against Poisson GLMs and severity trees against Gamma GLMs, does directional alignment with statistically significant domain-monotonic actuarial priors help flag heavy-tail noise overfitting?
+\end{enumerate}
+
+To answer these questions rigorously, we conduct a symmetric cross-country empirical study on two benchmark European MTPL portfolios---France (\texttt{freMTPL2}, $N=677{,}991$) and Belgium (\texttt{beMTPL97}, $N=163{,}212$)---under identical stratified cross-validation, equal-budget Optuna hyperparameter tuning, and $1{,}000$-replicate Poisson bootstrap inference. Our study makes three main contributions:
+\begin{itemize}
+  \item \textbf{Cross-country gain decomposition:} We quantify that 79.6\% of the French Tweedie deviance reduction from two-stage GLM to two-stage LightGBM originates from standalone frequency replacement, while on the Belgian portfolio replacing severity with LightGBM degrades out-of-fold accuracy and portfolio balance, making Hybrid B (LightGBM frequency $\times$ Gamma GLM severity) the top-performing model overall.
+  \item \textbf{Symmetric stress-testing with balance post-calibration and monotonicity across both countries:} We evaluate leakage-free out-of-fold balance post-calibration and explicit actuarial monotonicity constraints on \emph{both} France and Belgium. Global balance scaling restores aggregate ratios to $1.000$--$1.002$ but fails to fix decile calibration slope distortions in France ($1.339$--$1.391$ vs.\ $1.106$ for Hybrid B) and leaves end-to-end XGBoost significantly worse than Hybrid B in Belgium ($p<0.001$). Conversely, monotonic constraints on Hybrid B improve decile calibration in both countries ($1.0634$ in France; $1.0035$ in Belgium) with negligible deviance penalty ($p=0.056$ and $p=0.254$).
+  \item \textbf{Symmetric SHAP screening diagnostic ($\mathrm{CAR}_{\mathrm{sig}}$):} We formalize a symmetric diagnostic contrasting tree SHAP Spearman directions against statistically significant non-spatial GLM coefficients, achieving 100\% alignment on domain-monotonic frequency priors in both countries while explicitly flagging heavy-tail noise overfitting on severity.
+\end{itemize}
+
+The remainder of this paper is organized as follows. Section~\ref{sec:data} introduces the two European portfolios and data-quality audits. Section~\ref{sec:method} details the statistical diagnostics, ratemaking paradigms, $\mathrm{CAR}_{\mathrm{sig}}$ screening criterion, and bootstrap inference protocol. Section~\ref{sec:results} presents the empirical findings across both countries. Section~\ref{sec:discussion} discusses actuarial implications, and Section~\ref{sec:conclusion} concludes with limitations and future directions.
+
+\section{Data and Cross-Country Empirical Regimes}\label{sec:data}
+
+We analyze two publicly available European MTPL datasets from the \texttt{CASdatasets} R repository: French \texttt{freMTPL2} \citep{noll2020} and Belgian \texttt{beMTPL97} \citep{henckaerts2021}. Both portfolios passed an eight-gate automated data-quality audit checking duplicate column names, row-width integrity, missingness, zero-variance features, policy ID uniqueness, impossible bounds, exact duplicates, and events per variable (EPV). Table~\ref{tab:data} summarizes the exact audited portfolio statistics.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Cross-country portfolio summary and eight-gate data-quality audit. $^\dagger$Severity quantiles are reported at the claim level for France (\texttt{freMTPL2sev}) and at the policy-average level for Belgium (\texttt{beMTPL97}), reflecting each dataset's native table granularity.}\label{tab:data}
+\begin{tabular}{lrr}
+\toprule
+Metric / Characteristic & France (\texttt{freMTPL2}) & Belgium (\texttt{beMTPL97}) \\
+\midrule
+Policies ($N$) & 677,991 & 163,212 \\
+Positive-claim policies (\%) & 24,944 (3.68\%) & 18,276 (11.20\%) \\
+Zero-claim policies (\%) & 653,047 (96.32\%) & 144,936 (88.80\%) \\
+Total claims & 26,444 & 20,215 \\
+Total clipped exposure (policy-years) & 358,343.50 & 145,216.82 \\
+Empirical annualized frequency & 0.0738 & 0.1392 \\
+Mean severity per claim (EUR) & 2,265.51 & 1,309.17 \\
+Median / P99 severity (EUR)$^\dagger$ & 1,172.00 / 16,451.22 & 527.42 / 15,879.11 \\
+Empirical annualized pure premium (EUR) & 167.18 & 182.24 \\
+Missing values in predictors & 0.0\% & 0.0\% \\
+Policies with exposure $>1.0$ & 1,224 (0.18\%; clipped to 1.0) & 0 (0.0\%) \\
+Frequency / Severity EPV & 2,771.6 / 2,938.2 & 1,661.5 / 1,661.5 \\
+Claim count vs.\ avg.\ severity Spearman $r$ & $0.0315$ ($p=6.63\times 10^{-7}$) & $0.0741$ ($p=1.18\times 10^{-23}$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two portfolios form a complementary cross-country stress test: France represents an ultra-low-frequency, extreme heavy-tail regime (3.68\% positive claims; Gamma dispersion $\hat{\phi}_Z = 46.04$), whereas Belgium represents a higher-frequency, moderate-tail regime (11.20\% positive claims; $\hat{\phi}_Z = 7.45$). On \texttt{freMTPL2}, 1,224 policies with $\texttt{Exposure}>1.0$ are clipped to $1.0$ following \citet{noll2020}, and insensitivity to unclipped exposure is verified in Section~\ref{sec:ablation} and the Supplementary Material. In both portfolios, the empirical Spearman rank correlation between claim count and policy-level average severity among positive-claim policies is weak ($r=0.0315$ in France; $r=0.0741$ in Belgium), supporting the standard conditional independence decomposition as a first-order approximation.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/en_fig01_cross_country_eda.pdf}
+\caption{Exploratory distributions of French (\texttt{freMTPL2}) and Belgian (\texttt{beMTPL97}) MTPL portfolios, illustrating contrasting claim-frequency zero-inflation, heavy-tailed claim severity, and monotonic Bonus--Malus risk gradients.}\label{fig:eda}
+\end{figure}
+
+Figure~\ref{fig:eda} visualizes the contrast in zero-inflation, severity right-skewness, and empirical Bonus--Malus risk gradients across the two countries. In both portfolios, empirical annualized claim frequency rises monotonically with the Bonus--Malus rating factor, providing a clear domain benchmark for subsequent explainability diagnostics.
+
+\section{Methodology}\label{sec:method}
+
+\subsection{Frequency--Severity Decomposition and Statistical Diagnostics}
+
+For policy $i$ with exposure $e_i > 0$, claim count $N_i \ge 0$, total claim amount $S_i \ge 0$, annualized pure premium $Y_i = S_i / e_i$, and policy-level average severity $\bar{Z}_i = S_i / N_i$ (for $N_i > 0$), conditional independence yields
+\begin{equation}\label{eq:decomp}
+\mathbb{E}[Y_i \mid \mathbf{x}_i] = \lambda(\mathbf{x}_i) \cdot \mu_Z(\mathbf{x}_i),
+\end{equation}
+where $\lambda(\mathbf{x}_i)$ denotes expected annualized claim frequency and $\mu_Z(\mathbf{x}_i)$ denotes expected severity per claim.
+
+On the frequency side, we fit a log-link Poisson GLM with offset $\ln e_i$ and test equidispersion via Pearson $\hat{\phi} = \chi^2/\mathrm{df}$ and \citet{cameron1990} zero-intercept auxiliary regressions for linear (NB1) and quadratic (NB2) variance structures. We compare Poisson GLM against Quasi-Poisson (scaling standard errors by $\sqrt{\hat{\phi}}$) and NB2 GLM (estimating $\alpha$ via profile log-likelihood grid search and testing improvement via likelihood ratio tests, LRT), alongside \citet{vuong1989} statistics as an auxiliary excess-zero diagnostic while noting boundary-nesting caveats.
+
+On the severity side, because $\bar{Z}_i$ averages $N_i$ claims, we fit a log-link Gamma GLM with exact variance weights $\texttt{var\_weights} = N_i$ so that $\mathrm{Var}(\bar{Z}_i \mid \mathbf{x}_i, N_i) = \phi_Z \mu_Z(\mathbf{x}_i)^2 / N_i$. As a distributional benchmark, we also fit weighted least squares (WLS) on $\ln \bar{Z}_i$ with weights $N_i$ and unified Jensen back-transformation $\exp(\hat{\eta}_i + \hat{\sigma}^2/2)$ (exact for single-claim policies, which constitute 94.50\% in France and 90.50\% in Belgium).
+
+\subsection{Symmetric Cross-Country Ratemaking Paradigms and Tuning Protocol}
+
+To ensure strict cross-country symmetry and directly stress-test calibration and monotonicity on \emph{both} France and Belgium, we evaluate all core paradigms alongside balance post-calibration and monotonic constraints under identical stratified 5-fold cross-validation (stratified by $\min(N_i, 2)$, seed 2026):
+\begin{enumerate}
+  \item \textbf{Two-Stage GLM:} Poisson GLM frequency $\times$ Gamma GLM severity.
+  \item \textbf{Tweedie GLM:} Direct pure premium GLM with exposure weights and variance power $p \in \{1.1, \dots, 1.9\}$ selected on an inner validation split.
+  \item \textbf{End-to-End XGBoost (E2E-XGB) and LightGBM (E2E-LGB):} Tweedie objective with exposure weights.
+  \item \textbf{Hybrid A (GLM-F $\times$ LGB-S) and Hybrid B (LGB-F $\times$ GLM-S):} Cross-combinations pairing GLM and LightGBM across frequency (Poisson with $\texttt{init\_score} = \ln e_i$) and severity (Gamma with weights $N_i$).
+  \item \textbf{Two-Stage LightGBM (2S-LGB):} LightGBM frequency $\times$ LightGBM severity.
+  \item \textbf{Out-of-Fold Balance Post-Calibration (both countries):} For each test fold $k$, we compute the global portfolio balance multiplier $c_{-k} = \sum_{i \notin k} e_i Y_i / \sum_{i \notin k} e_i \hat{\mu}_i$ strictly from the remaining four folds and scale test predictions by $c_{-k}$, testing whether global bias correction \citep{wuthrich2020,denuit2021} closes the gap with Hybrid B (applied to E2E-XGB, E2E-LGB, and 2S-LGB in France, and to the stronger end-to-end baseline E2E-XGB in Belgium, where 2S-LGB already trails Hybrid B in deviance).
+  \item \textbf{Monotonic Hybrid B (both countries):} Enforces explicit $+1$ monotonicity constraints on core positive actuarial risk factors (\texttt{BonusMalus}, \texttt{VehPower}, and \texttt{log\_Density} in France; \texttt{bm} and \texttt{power} in Belgium) within Hybrid B's frequency tree.
+\end{enumerate}
+
+Following \citet{holzmueller2024}, all tree models receive equal hyperparameter tuning budgets (12 Optuna TPE trials on an inner 20\% stratified validation split of Fold-0, early stopping patience 25 rounds), with test folds strictly isolated during model training. Reusing Fold-0-tuned hyperparameters across Folds 1--4 is a pragmatic computational approximation rather than full nested cross-validation, and a 12-trial budget may modestly favor lower-complexity frequency trees; we note this as a limitation in Section~\ref{sec:conclusion}.
+
+\subsection{Symmetric SHAP Screening Diagnostic ($\mathrm{CAR}_{\mathrm{sig}}$)}
+
+Rather than comparing end-to-end pure premium trees against single-stage GLMs, we evaluate TreeSHAP \citep{lundberg2020} symmetrically: frequency LightGBM against Poisson GLM, and severity LightGBM against Gamma GLM. For each continuous predictor $x_j$, we compute the Spearman rank correlation $r_j$ between $x_j$ and its SHAP values $\phi_j(\mathbf{x}_i)$, comparing $\mathrm{sign}(r_j)$ with $\mathrm{sign}(\hat{\beta}_j)$. We define the \emph{Significant Non-Spatial Actuarial Prior Consistency Rate} as
+\begin{equation}\label{eq:carsig}
+\mathrm{CAR}_{\mathrm{sig}} = \frac{1}{|\mathcal{C}_{\mathrm{sig}}|} \sum_{j \in \mathcal{C}_{\mathrm{sig}}} \mathbb{I}\!\left[\mathrm{sign}(r_j) = \mathrm{sign}(\hat{\beta}_j)\right],
+\end{equation}
+where $\mathcal{C}_{\mathrm{sig}}$ denotes non-spatial continuous rating factors statistically significant ($p < 0.05$) in the corresponding GLM. Two methodological caveats apply. First, $\mathrm{CAR}_{\mathrm{sig}}$ is designed specifically as a directional screening diagnostic for domain-monotonic continuous factors rather than intrinsically non-monotonic variables (such as raw 2D spatial coordinates \texttt{long}/\texttt{lat} or U-shaped driver-age curves, where a low Spearman $r$ may reflect valid curvature rather than error). Second, when $|\mathcal{C}_{\mathrm{sig}}|$ is small (e.g., $1/1$ on severity), percentages should be interpreted alongside exact counts. Simultaneously, we treat strong monotonic SHAP attributions ($|r_j| > 0.5$, an empirical screening threshold) with reversed signs on statistically null GLM factors ($p > 0.25$) as heavy-tail noise overfitting warnings.
+
+\subsection{Three-Tier Evaluation and Conditional Poisson Bootstrap Inference}
+
+Models are evaluated on full out-of-fold (OOF) predictions across three exposure-weighted tiers: (i) \emph{Accuracy}, measured by Tweedie deviance ($p=1.5$, with $p \in \{1.3, 1.7\}$ sensitivity) and weighted RMSE; (ii) \emph{Risk Ranking}, measured by the exposure-weighted insurance Gini coefficient $\mathrm{Gini} = 1 - 2\cdot\mathrm{AUC}_{\mathrm{Lorenz}}$ and top-decile Lift@10\%; and (iii) \emph{Portfolio Calibration}, measured by the portfolio balance ratio $\sum e_i \hat{\mu}_i / \sum e_i Y_i$, decile calibration slope, and decile expected calibration error (ECE). Because every Tweedie deviance ($1 < p < 2$) is a strictly consistent proper scoring rule for the conditional expectation $\mathbb{E}[Y_i \mid \mathbf{x}_i]$, models trained at inner-validated $p=1.1$ remain strictly comparable under the canonical evaluation power $p=1.5$ \citep{delong2021}.
+
+All reported point estimates and pairwise differences ($\Delta = \mathrm{Model\ A} - \mathrm{Model\ B}$) are computed directly from unrounded full OOF predictions. Uncertainty (95\% percentile CIs and two-sided $p$-values) is quantified via $B=1{,}000$ Poisson bootstrap resamples (assigning i.i.d.\ $\mathrm{Poisson}(1)$ weights to policies) for both deviance and pre-sorted full-sample Gini. Because OOF bootstrap treats the five fitted fold models as fixed and therefore reflects sampling variability conditional on the fitted models, we pair it with full $5\times 5$ (25-fold) repeated stratified cross-validation to capture refitting variability.
+
+\section{Empirical Results}\label{sec:results}
+
+\subsection{Cross-Country Frequency and Severity Statistical Inference}
+
+Both portfolios exhibit statistically significant frequency overdispersion. In France, Pearson $\hat{\phi} = 1.8236$ and the Cameron--Trivedi linear regression yields $\hat{c} = 0.2530$ ($t=3.50$, $p=4.61\times 10^{-4}$); Quasi-Poisson adjustment reduces significant predictors ($p<0.05$) from $13/42$ to $10/42$, while profile NB2 ($\hat{\alpha}=1.00$) improves AIC by $649.0$ points ($\mathrm{LRT}\ \chi^2(1) = 651.01$, $p=1.35\times 10^{-143}$). In Belgium, Pearson $\hat{\phi} = 1.1657$, both linear ($\hat{c}=0.0676$, $p=4.40\times 10^{-38}$) and quadratic ($\hat{\alpha}=0.4652$, $p=3.59\times 10^{-34}$) Cameron--Trivedi tests are highly significant, and profile NB2 ($\hat{\alpha}=0.50$) yields $\mathrm{LRT}\ \chi^2(1) = 288.33$ ($p=1.15\times 10^{-64}$).
+
+On the severity side, Gamma GLM outperforms back-transformed Log-Normal WLS on Gamma deviance and weighted RMSE in both countries, though with a nuanced MAE trade-off in France: in France, Gamma GLM achieves lower Gamma deviance ($1.5781$ vs.\ $1.7538$) and lower weighted RMSE ($28{,}541.58$ vs.\ $28{,}566.37$~EUR; $\hat{\phi}_Z = 46.04$), whereas Log-Normal WLS attains lower weighted MAE ($1{,}955.30$ vs.\ $2{,}241.14$~EUR) because log-scale fitting hugs the median while underestimating extreme right-tail losses. In Belgium ($\hat{\phi}_Z = 7.45$), Gamma GLM dominates on all three metrics: Gamma deviance ($2.0313$ vs.\ $2.0658$), weighted RMSE ($3{,}422.17$ vs.\ $3{,}434.12$~EUR), and weighted MAE ($1{,}276.65$ vs.\ $1{,}358.67$~EUR). Linear explanatory power on severity is extremely weak in both countries (Log-Normal $R^2 = 0.0190$ in France and $0.0142$ in Belgium), anticipating limited tree gains on severity.
+
+\subsection{France (\texttt{freMTPL2}): Eleven-Paradigm Comparison, Post-Calibration, and Monotonicity}
+
+In inner validation, Tweedie variance power $p=1.1$ minimized validation deviance in both countries, sitting at the lower grid boundary $\{1.1, \dots, 1.9\}$ and reflecting gradient stabilization under heavy right tails. Table~\ref{tab:france} and Table~\ref{tab:paired} (Panel~A) report the harmonized OOF metrics and $B=1{,}000$ paired bootstrap tests for France.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\caption{France (\texttt{freMTPL2}, $N=677{,}991$) stratified 5-fold OOF performance across eleven paradigms with $B=1{,}000$ Poisson bootstrap 95\% CIs. Bold entries mark the best value per column; asterisk ($^\star$) marks the recommended Hybrid B architecture.}\label{tab:france}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccccc}
+\toprule
+Paradigm & Dev ($\downarrow$) [95\% CI] & Gini ($\uparrow$) [95\% CI] & Lift10 & RMSE & Bal. & Slope & ECE \\
+\midrule
+Two-Stage GLM & $82.67\ [77.60, 89.54]$ & $0.332\ [0.255, 0.416]$ & 3.326 & 16,668.2 & 0.9805 & 1.1026 & \textbf{17.99} \\
+Tweedie GLM ($p=1.1$) & $83.53\ [78.58, 90.30]$ & $0.308\ [0.226, 0.396]$ & 3.276 & 16,668.6 & 0.9995 & 0.7475 & 40.46 \\
+E2E XGBoost & $80.18\ [76.16, 85.11]$ & $0.380\ [0.294, 0.481]$ & 3.656 & 16,668.8 & 0.8250 & 1.7658 & 33.37 \\
+E2E XGB (Calib.) & $80.07\ [76.33, 84.61]$ & $0.380\ [0.294, 0.481]$ & 3.648 & 16,669.4 & \textbf{1.0001} & 1.3910 & 29.17 \\
+E2E LightGBM & $80.48\ [76.56, 85.18]$ & $0.368\ [0.280, 0.469]$ & 3.650 & 16,686.4 & 0.8380 & 1.6233 & 35.65 \\
+E2E LGB (Calib.) & $80.38\ [76.74, 84.76]$ & $0.364\ [0.274, 0.467]$ & 3.620 & 16,694.1 & 1.0021 & 1.3391 & 31.99 \\
+Hybrid A (GLM$\times$LGB) & $81.88\ [76.77, 88.80]$ & $0.365\ [0.287, 0.456]$ & 3.508 & 16,667.8 & 0.8706 & 1.7654 & 28.38 \\
+Hybrid B$^\star$ (LGB$\times$GLM) & $79.78\ [75.95, 84.58]$ & $0.386\ [0.299, 0.483]$ & 3.742 & 16,666.8 & 0.9812 & 1.1060 & 20.77 \\
+Hybrid B (Monotonic) & $80.09\ [76.39, 84.66]$ & $0.380\ [0.292, 0.480]$ & 3.563 & 16,667.1 & 0.9863 & \textbf{1.0634} & 20.05 \\
+Two-Stage LGB & $\mathbf{79.04}\ [75.16, 83.92]$ & $\mathbf{0.404}\ [0.321, 0.503]$ & 3.804 & 16,666.6 & 0.8746 & 1.5679 & 26.52 \\
+Two-Stage LGB (Calib.) & $79.13\ [75.48, 83.84]$ & $0.403\ [0.320, 0.501]$ & \textbf{3.809} & \textbf{16,666.5} & 1.0005 & 1.3546 & 29.22 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Four nuanced findings emerge in France. First, Two-Stage GLM significantly outperforms direct Tweedie GLM (OOF $\Delta\mathrm{Dev}=-0.8629$, $p<0.001$; $\Delta\mathrm{Gini}=+0.0243$, $p<0.001$). Second, within the total deviance drop from Two-Stage GLM to Two-Stage LGB ($-3.6245$), standalone frequency replacement (Hybrid B) accounts for $-2.8865$ (79.6\%, $p<0.001$), whereas standalone severity replacement (Hybrid A) yields $-0.7834$ (21.6\%, with $+0.0454$ interaction residual; sequential severity addition on top of Hybrid B contributes $-0.7380$ or 20.4\%). Third, global balance post-calibration restores aggregate ratios of E2E-XGB, E2E-LGB, and Two-Stage LGB to $1.0001$--$1.0021$, yet fails to fix decile calibration distortion: their calibration slopes remain elevated ($1.3391$--$1.3910$) with decile ECEs of $29.17$--$31.99$~EUR. Notably, while post-calibrated Two-Stage LGB retains a statistically significant deviance ($-0.6475$, $p=0.002$) and Gini ($+0.0173$, $p=0.030$) edge over Hybrid B, scaling actually raises its decile ECE from $26.52$ to $29.22$~EUR, highlighting a clear Pareto trade-off between raw predictive accuracy and decile-level calibration (where Hybrid B achieves slope $1.1060$ and ECE $20.77$~EUR without post-hoc scaling). Fourth, Monotonic Hybrid B incurs a small, non-significant deviance difference ($+0.3126$, $p=0.056$) relative to unconstrained Hybrid B while tightening calibration slope to the best value overall ($1.0634$, ECE $20.05$~EUR).
+
+\subsection{Belgium (\texttt{beMTPL97}): Cross-Country Validation, Monotonicity, and Post-Calibration}
+
+Table~\ref{tab:belgium} and Table~\ref{tab:paired} (Panel~B) present the harmonized nine-paradigm Belgian results with $B=1{,}000$ CIs and exact OOF paired differences, accompanied by Lorenz/calibration diagnostics in Figure~\ref{fig:lorenz}.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\caption{Belgium (\texttt{beMTPL97}, $N=163{,}212$) stratified 5-fold OOF performance with $B=1{,}000$ Poisson bootstrap 95\% CIs. Bold entries mark the best value per column; asterisk ($^\star$) marks the recommended Hybrid B architecture.}\label{tab:belgium}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccccc}
+\toprule
+Paradigm & Dev ($\downarrow$) [95\% CI] & Gini ($\uparrow$) [95\% CI] & Lift10 & RMSE & Bal. & Slope & ECE \\
+\midrule
+Two-Stage GLM & $77.85\ [76.05, 79.74]$ & $0.241\ [0.216, 0.262]$ & 2.087 & 2,235.4 & \textbf{0.9999} & \textbf{1.0004} & \textbf{6.03} \\
+Tweedie GLM ($p=1.1$) & $77.86\ [76.05, 79.75]$ & $0.240\ [0.215, 0.262]$ & 2.095 & 2,235.4 & \textbf{0.9999} & 0.9931 & 7.38 \\
+E2E XGBoost & $77.93\ [76.05, 79.92]$ & $0.237\ [0.213, 0.261]$ & 2.054 & 2,235.7 & 0.9910 & 0.8812 & 12.85 \\
+E2E XGB (Calib.) & $77.92\ [76.05, 79.90]$ & $0.237\ [0.213, 0.261]$ & 2.053 & 2,235.7 & 1.0011 & 0.8724 & 14.39 \\
+E2E LightGBM & $78.16\ [76.26, 80.10]$ & $0.227\ [0.202, 0.252]$ & 1.887 & 2,235.9 & 0.9809 & 0.9039 & 16.13 \\
+Hybrid A (GLM$\times$LGB) & $77.92\ [76.05, 79.91]$ & $0.236\ [0.212, 0.258]$ & 2.064 & 2,235.4 & 0.9564 & 1.0910 & 10.56 \\
+Hybrid B$^\star$ (LGB$\times$GLM) & $\mathbf{77.59}\ [75.82, 79.51]$ & $\mathbf{0.252}\ [0.227, 0.274]$ & 2.086 & \textbf{2,235.1} & 1.0119 & 0.9963 & 14.56 \\
+Hybrid B (Monotonic) & $77.61\ [75.84, 79.56]$ & $0.251\ [0.226, 0.273]$ & 2.095 & \textbf{2,235.1} & 1.0136 & 1.0035 & 13.59 \\
+Two-Stage LGB & $77.65\ [75.81, 79.60]$ & $0.250\ [0.227, 0.273]$ & \textbf{2.135} & 2,235.2 & 0.9680 & 1.1235 & 10.39 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Cross-country paired $B=1{,}000$ Poisson bootstrap tests for France (\texttt{freMTPL2}, Panel~A) and Belgium (\texttt{beMTPL97}, Panel~B). Point differences ($\Delta = \mathrm{A} - \mathrm{B}$) are computed from unrounded full-OOF predictions; 95\% CIs and two-sided $p$-values are conditional Poisson bootstrap estimates.}\label{tab:paired}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc}
+\toprule
+Comparison Pair (A vs.\ B) & OOF $\Delta$Dev [95\% CI] & Dev $p$ & OOF $\Delta$Gini [95\% CI] & Gini $p$ \\
+\midrule
+\multicolumn{5}{l}{\emph{Panel A: France (\texttt{freMTPL2})}} \\
+Two-Stage GLM vs.\ Tweedie GLM & $-0.8629\ [-1.162, -0.574]$ & $<0.001$ & $+0.0243\ [+0.0168, +0.0325]$ & $<0.001$ \\
+Hybrid A vs.\ Two-Stage GLM & $-0.7834\ [-1.268, -0.307]$ & $0.006$ & $+0.0321\ [+0.0165, +0.0468]$ & $<0.001$ \\
+Hybrid B vs.\ Two-Stage GLM & $-2.8865\ [-5.583, -1.231]$ & $<0.001$ & $+0.0533\ [+0.0338, +0.0699]$ & $<0.001$ \\
+Monotonic Hybrid B vs.\ Two-Stage GLM & $-2.5739\ [-5.481, -0.847]$ & $<0.001$ & $+0.0472\ [+0.0291, +0.0649]$ & $<0.001$ \\
+Monotonic Hybrid B vs.\ Hybrid B & $+0.3126\ [-0.005, +0.556]$ & $0.056$ & $-0.0061\ [-0.0113, -0.0003]$ & $0.044$ \\
+Two-Stage LGB vs.\ Hybrid B & $-0.7380\ [-1.242, -0.261]$ & $0.004$ & $+0.0186\ [+0.0045, +0.0323]$ & $0.020$ \\
+Two-Stage LGB (Calib.) vs.\ Hybrid B & $-0.6475\ [-1.204, -0.154]$ & $0.002$ & $+0.0173\ [+0.0022, +0.0312]$ & $0.030$ \\
+Hybrid B vs.\ E2E XGB (Calib.) & $-0.2921\ [-0.849, +0.269]$ & $0.256$ & $+0.0062\ [-0.0079, +0.0193]$ & $0.338$ \\
+Hybrid B vs.\ E2E LGB (Calib.) & $-0.5979\ [-1.307, +0.269]$ & $0.140$ & $+0.0222\ [+0.0068, +0.0384]$ & $0.004$ \\
+\midrule
+\multicolumn{5}{l}{\emph{Panel B: Belgium (\texttt{beMTPL97})}} \\
+Hybrid B vs.\ Two-Stage GLM & $-0.2618\ [-0.411, -0.098]$ & $0.002$ & $+0.0113\ [+0.0029, +0.0191]$ & $0.006$ \\
+Hybrid A vs.\ Two-Stage GLM & $+0.0676\ [-0.080, +0.220]$ & $0.394$ & $-0.0042\ [-0.0110, +0.0021]$ & $0.228$ \\
+Two-Stage LGB vs.\ Hybrid B & $+0.0572\ [-0.090, +0.206]$ & $0.468$ & $-0.0019\ [-0.0090, +0.0045]$ & $0.608$ \\
+Hybrid B vs.\ E2E XGBoost & $-0.3446\ [-0.573, -0.125]$ & $<0.001$ & $+0.0146\ [+0.0049, +0.0244]$ & $0.004$ \\
+Hybrid B vs.\ E2E XGB (Calib.) & $-0.3356\ [-0.558, -0.117]$ & $<0.001$ & $+0.0144\ [+0.0048, +0.0242]$ & $0.004$ \\
+Hybrid B vs.\ E2E LightGBM & $-0.5762\ [-0.870, -0.288]$ & $<0.001$ & $+0.0248\ [+0.0114, +0.0391]$ & $<0.001$ \\
+Monotonic Hybrid B vs.\ Hybrid B & $+0.0266\ [-0.018, +0.074]$ & $0.254$ & $-0.0010\ [-0.0031, +0.0012]$ & $0.388$ \\
+Monotonic Hybrid B vs.\ Two-Stage GLM & $-0.2352\ [-0.380, -0.078]$ & $0.002$ & $+0.0103\ [+0.0026, +0.0175]$ & $0.012$ \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+On Belgium, Hybrid B ranks first overall across all nine paradigms (OOF deviance $77.5880$, Gini $0.2518$, RMSE $2{,}235.14$~EUR), significantly outperforming Two-Stage GLM ($p=0.002$ / $p=0.006$), E2E XGBoost ($p<0.001$ / $p=0.004$), Post-Calibrated E2E-XGB ($p<0.001$ / $p=0.004$), and E2E LightGBM ($p<0.001$ / $p<0.001$). Replacing severity with LightGBM degrades both Hybrid A (deviance $+0.0676$ vs.\ Two-Stage GLM) and Two-Stage LGB (deviance $+0.0572$ and balance ratio falling to $0.9680$ vs.\ Hybrid B), confirming that over 100\% of net machine learning gain stems from frequency. Enforcing $+1$ monotonicity on \texttt{bm} and \texttt{power} incurs no significant deviance ($p=0.254$) or Gini ($p=0.388$) loss while refining calibration slope to $1.0035$ and lowering ECE from $14.56$ to $13.59$~EUR.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/en_fig02_lorenz_calibration_both.pdf}
+\caption{Exposure-weighted Lorenz curves and decile calibration comparisons across France (\texttt{freMTPL2}) and Belgium (\texttt{beMTPL97}).}\label{fig:lorenz}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/en_fig03_cross_country_summary.pdf}
+\caption{Cross-country synthesis of relative Tweedie deviance reduction, insurance Gini gain, portfolio-level balance ratio, and symmetric SHAP prior alignment.}\label{fig:synthesis}
+\end{figure}
+
+\subsection{Symmetric SHAP Prior Screening and Nonlinear Marginal Effects}
+
+Figure~\ref{fig:synthesis}(d) and Table~\ref{tab:shap} summarize symmetric SHAP diagnostics across both countries. On frequency, 100\% of statistically significant non-spatial continuous GLM priors align with LightGBM SHAP directions in both France ($5/5$: \texttt{VehPower}, \texttt{VehAge}, \texttt{DrivAge}, \texttt{BM\_c}, \texttt{log\_Density}; $|r|\in[0.454, 0.955]$) and Belgium ($3/3$: \texttt{ageph} $r=-0.937$, \texttt{bm\_c} $r=+0.967$, \texttt{power} $r=+0.906$; all GLM $p<10^{-22}$). Conversely, Belgium's 2D spatial coordinates (\texttt{long}, \texttt{lat}) exhibit non-monotonic geographic variation centered on Brussels ($r=-0.023$ for \texttt{lat}), illustrating why raw spatial coordinates lie outside monotonic screening. On severity, only one non-spatial continuous factor (Bonus--Malus) is statistically significant in GLM in either country ($1/5$ in France; $1/4$ in Belgium, making $\mathrm{CAR}_{\mathrm{sig}}=1/1$ degenerate as a percentage), yet in France LightGBM fits a strong reversed monotonic attribution ($r=-0.753$) on the statistically null \texttt{VehAge} ($p=0.888$)---flagging heavy-tail noise overfitting.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\caption{Symmetric SHAP actuarial prior screening across France and Belgium. Exact counts are reported alongside percentages to avoid over-interpreting degenerate $1/1$ severity denominators.}\label{tab:shap}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc}
+\toprule
+Portfolio \& End & Sig.\ Non-Spatial GLM & $\mathrm{CAR}_{\mathrm{sig}}$ & Max $|r|$ (Sig.) & Weak-Signal Warning \\
+\midrule
+France (Freq.) & $5/5$ & 100\% ($5/5$) & 0.9546 (\texttt{log\_Density}) & None \\
+France (Sev.) & $1/5$ (\texttt{BM\_c}) & 100\% ($1/1$) & 0.7285 (\texttt{BM\_c}) & \texttt{VehAge} ($p=0.888$, $r=-0.753$) \\
+Belgium (Freq.) & $3/4$ (\texttt{ageph}, \texttt{bm\_c}, \texttt{power}) & 100\% ($3/3$) & 0.9670 (\texttt{bm\_c}) & \texttt{agec} ($p=0.516$, $r=+0.579$) \\
+Belgium (Sev.) & $1/4$ (\texttt{bm\_c}) & 100\% ($1/1$) & 0.7282 (\texttt{bm\_c}) & Non-BM terms all $p>0.47$ \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/en_fig04_shap_marginal_effects.pdf}
+\caption{Frequency-side marginal effects contrasting Poisson GLM log-linear slopes with LightGBM SHAP binned nonlinear curves across France and Belgium.}\label{fig:marginal}
+\end{figure}
+
+Figure~\ref{fig:marginal} explains why LightGBM improves frequency prediction without violating monotonic priors: SHAP binned curves match the exact global monotone direction of GLM for Bonus--Malus while capturing diminishing marginal slopes at extreme malus levels and sharp young-driver (18--25) curvature in policyholder age.
+
+\subsection{Ablation, Sensitivity, and $5\times 5$ Repeated Stratified CV Stability}\label{sec:ablation}
+
+Figure~\ref{fig:ablation}(a) and the Supplementary Material summarize French feature-group ablation and sensitivity checks: vehicle attributes alone (G1) yield near-zero Gini ($0.0023$--$0.0476$), whereas adding driver age and Bonus--Malus (G2) drives Gini to $0.3295$ (GLM) and $0.3943$ (Hybrid B); adding high-cardinality geography (G3) slightly raises top-decile Lift ($3.97\to 4.02$) at a mild Fold-0 deviance cost. Across sensitivity checks---evaluating Tweedie powers $p \in \{1.3, 1.5, 1.7\}$, trimming top-$0.1\%$ extreme policies ($>181{,}252$~EUR policy-level total claims), and retaining unclipped exposures---model rankings remain strictly invariant. Full $5\times 5$ (25-fold) repeated stratified CV confirms cross-country stability: in France, Hybrid B reduces mean Tweedie deviance from $82.637 \pm 6.319$ to $79.760 \pm 4.498$ (cutting fold-to-fold standard deviation by 28.8\% and variance by 49.3\%) while lifting Gini from $0.3242 \pm 0.0956$ to $0.3709 \pm 0.1013$; in Belgium, Hybrid B improves mean deviance from $77.892 \pm 2.176$ to $77.626 \pm 2.170$ and Gini from $0.2396 \pm 0.0234$ to $0.2509 \pm 0.0235$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/en_fig05_ablation_and_paired.pdf}
+\caption{(a) Feature-group ablation on France (\texttt{freMTPL2}) and (b) paired Poisson bootstrap Tweedie deviance differences with 95\% confidence intervals on Belgium (\texttt{beMTPL97}).}\label{fig:ablation}
+\end{figure}
+
+\section{Discussion and Actuarial Implications}\label{sec:discussion}
+
+Our cross-country findings offer three actionable lessons for actuarial data science. First, \emph{decomposition outperforms brute-force end-to-end modeling}: global balance post-calibration restores aggregate loss ratios for end-to-end Tweedie trees, yet cannot recover the decile calibration slope in France ($1.34$--$1.39$) or close the deviance and Gini deficit in Belgium ($p<0.001$). Second, \emph{keeping Gamma GLM on severity acts as an implicit structural regularizer}: because positive-claim sample sizes are 9 to 27 times smaller than policy counts and dominated by heavy-tail variance, Gamma GLM prevents tree overfitting while naturally anchoring portfolio-level balance and decile calibration. Even in France, where Two-Stage LGB attains slightly lower deviance ($-0.6475$ after scaling), it does so at the expense of decile slope distortion ($1.355$ vs.\ $1.106$) and weak-signal severity overfitting warnings. Third, \emph{pairing Hybrid B with explicit monotonicity constraints and $\mathrm{CAR}_{\mathrm{sig}}$ screening} delivers a transparent, regulator-ready workflow that preserves tariff monotonicity and calibration across both countries.
+
+\section{Conclusion and Limitations}\label{sec:conclusion}
+
+Across 841,203 European MTPL policies from France and Belgium, we demonstrate that machine learning gains in pure premium ratemaking originate overwhelmingly from claim frequency. In Belgium, Hybrid B (LightGBM frequency $\times$ Gamma GLM severity) ranks first across all nine tested paradigms; in France, it captures 79.6\% of the total deviance gain from two-stage GLM to two-stage LightGBM while achieving markedly superior decile calibration and avoiding severity overfitting, representing the most balanced Pareto choice for practical ratemaking.
+
+Four limitations merit future research: (i) reusing Fold-0-tuned hyperparameters (12 Optuna trials) across outer folds is a computational approximation to full nested cross-validation and warrants verification under larger nested budgets; (ii) neither public portfolio contains multi-year calendar timestamps for out-of-time inflation testing, nor did we implement local autocalibration \citep{denuit2021} beyond global balance scaling; (iii) our two-stage decomposition assumes conditional frequency--severity independence (supported by weak empirical correlations $r=0.032$--$0.074$), leaving copula-based dependence extensions for future work; and (iv) $\mathrm{CAR}_{\mathrm{sig}}$ currently screens domain-monotonic continuous factors and should be extended to U-shaped curves and high-cardinality categorical factors alongside fairness constraints \citep{israni2026}.
+
+\begin{esm}
+\esmtitle{Supplementary Material}
+\esmdescription{All Python and R scripts, locked dependency manifests (\texttt{requirements.txt}), and raw numerical output tables (including full French feature-group ablation and multi-dimensional sensitivity tables) required to reproduce every table and figure on both \texttt{freMTPL2} and \texttt{beMTPL97} are publicly archived at \url{https://github.com/nima1145/JDS_Hybrid_Motor_Pure_Premium}. The supplementary material for this article is available on the official website of the Journal of Data Science at \url{https://jds-online.org/}. It may include additional results, appendices, tables, figures, code, and data.}
+\esmlink{}
+\end{esm}
+
+\section*{AI Use Disclosure}
+
+The author used generative AI tools (DeepSeek Harness desktop assistant) for English language editing, literature discovery support, and code debugging assistance during manuscript preparation. All AI-assisted material, empirical computations, statistical tests, and citations were independently reviewed and validated by the author, who takes full responsibility for the manuscript's content, accuracy, originality, and integrity.
+
+\begin{acknowledgement}
+The author declares no competing financial or non-financial interests.
+\end{acknowledgement}
+
+\bibliographystyle{jds2}
+\bibliography{references}
+
+\end{document}
